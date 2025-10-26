@@ -1,0 +1,129 @@
+#!/usr/bin/env ruby
+Version = '1.00'
+Myname = File.basename($0)
+
+require 'date_easter'
+require 'colorize'
+require 'ostruct'
+require 'optparse'
+
+Help=
+<<'DOC'
+= easter - tell the date of Easter sunday and some related days
+
+= Synopsis	
+easter first_year [last_year]	
+
+= Description
+easter reports the date of Easter sunday, Ascension day and White sunday for a (range of) years
+
+= Example
+  easter 2001 2003 =>
+  
+  easter sunday	ascension day	white sunday
+  2001-04-15	2001-05-24	2001-06-03
+  2002-03-31	2002-05-09	2002-05-19
+  2003-04-20	2003-05-29	2003-06-08
+
+= Author
+[Wybo Dekker](wybodekker@me.com)
+
+= Copyright
+Released under the [GNU General Public License](www.gnu.org/copyleft/gpl.html)
+DOC
+
+def die(*m) mess :red,*m; exit 1; end
+
+# print colored string(s), 1 line per argument
+def mess(color,*m)
+   name = Myname + ': '
+   m.each do |v|
+      STDERR.puts "#{name}#{v}".__send__(color)
+      name.gsub!(/./,' ')
+   end
+end
+
+def pr(arr)
+  puts Template % arr.map {|d| d.to_s.tr('-','') } 
+end
+
+# Option defaults:
+$o = OpenStruct.new(
+  :ical     => false,
+)
+
+OptionParser.new(
+   banner = <<~EOD,
+	List easter and similar dates
+	EOD
+   width = 15,
+   indent = ''
+) do |opts|
+   opts.separator ""
+   opts.separator "== General options"
+
+   opts.on('-h','print this help and exit') do
+      puts opts.to_a.delete_if { |x| x =~ /—$/}
+      exit
+   end
+   
+   opts.on('-H','--help',
+      'show full documentation (use less!) and exit'
+   ) do
+      help
+      exit
+   end
+   
+   opts.on('-V','--version','print version and exit') do
+      puts Version
+      exit
+   end
+   
+   opts.on('-i','--ical','be verbose') do
+      $o.ical = true
+   end
+   
+   opts.on('-I','—') do
+      system("instscript #{Myname}") or
+         die 'the -I option is for developers only'
+      exit
+   end
+   opts.parse!
+end
+
+ARGV.size.between?(1,2) or die "Usage: easter firstyear [lastyear]"
+y1,y2 = ARGV.map do |y|
+  y =~ /^[0-9]+$/ or die "Need one or two numbers > 1583"
+  y = y.to_i
+  y > 1583 or die "Arguments must be at least 1584"
+  y
+end
+y2 ||= y1
+y2 >= y1 or die "second argument must be greater than first argument"
+
+if $o.ical
+  puts "BEGIN:VCALENDAR"
+  Template = <<~EOD
+	BEGIN:VEVENT
+	DTSTART:%s
+	DTEND:%s
+	SUMMARY:%s
+	END:VEVENT
+	EOD
+else
+  puts "easter sunday\tascension day\twhite sunday" unless $o.ical
+  Template = "%s\t%s\t%s"
+end
+
+(y1..y2).each do |y|
+  easter= Date.easter(y)
+  if $o.ical
+    pr [easter-2,easter-2,'Goede Vrijdag']
+    pr [easter,easter+1,'Pasen']
+    pr [easter+39,easter+39,'Hemelvaart']
+    pr [easter+49,easter+50,'Pinksteren']
+  else
+    puts Template % [easter,easter+39,easter+49]
+  end
+  $o.ical and puts "END:VCALENDAR"
+end
